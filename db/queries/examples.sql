@@ -219,8 +219,8 @@ SELECT d.track_name, d.artist_name, d.album_title
 FROM random_tracks(5, '{1,2}') r(track_id)
 JOIN track_detail d ON d.track_id = r.track_id;
 
--- 28. Playlists to discover: random public playlists (NULL = for anyone). Empty
---     in the seed: no playlist has a favorite yet, so none is public.
+-- 28. Playlists to discover: random public playlists (NULL = for anyone). In
+--     the seed, 19 are public: the community's 13 and six of oscargm's.
 SELECT ps.name, ps.owner_username, ps.track_count, ps.follower_count
 FROM random_playlists(NULL, 12) r(playlist_id)
 JOIN playlist_summary ps ON ps.playlist_id = r.playlist_id;

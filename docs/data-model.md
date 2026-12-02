@@ -2,7 +2,7 @@
 
 The database models a music playlist platform: a catalog of **artists → albums → tracks**, the **songs** those tracks are recordings of, **people** (band members and songwriters), **genres** and **labels**; and the platform side: **users**, their **playlists** (with collaborators), **libraries** (saved tracks and albums) and **follows**.
 
-The seed data is one listener's: oscargm's Spotify library (playlists, liked songs, saved albums, followed artists) and the catalog behind it, plus four featured artists written by hand. See [About the data](#about-the-data).
+The seed data is one listener's: oscargm's Spotify library (playlists, liked songs, saved albums, followed artists) and the catalog behind it, plus four featured artists written by hand, and five more listeners whose playlists use that catalog. See [About the data](#about-the-data).
 
 31 tables: 28 in the `public` schema (7 of them reference data) and 3 in the `auth` schema, plus 4 views, a search function and two access-check functions. Names are `snake_case`.
 
@@ -195,13 +195,13 @@ Each has `code` PK and `description`. Codes cascade on rename (`ON UPDATE CASCAD
 
 | Table | Rows | Columns |
 |---|---:|---|
-| `app_user` | 1 | `user_id` PK, `username` NOT NULL unique (`^[a-z0-9_.]{3,30}$`, used in URLs), `display_name` NOT NULL, `email` NOT NULL unique (case-insensitive), `auth_subject` (unique id at the auth provider), `avatar_url`, `bio`, `country_code` → `country`, `is_verified`, `follower_count`, `following_count` |
-| `playlist` | 20 | `playlist_id` PK, `name` NOT NULL, `description`, `owner_id` → `app_user` NOT NULL, `visibility` → `playlist_visibility` (`private` on insert, then set by favorites), `share_token` (unique random UUID for share links), `cover_url`, `version`, `follower_count` |
-| `playlist_track` | 2312 | (`playlist_id` → `playlist`, `position`) PK, `track_id` → `track`, `added_by` → `app_user`, `added_at`. Ordered; a track can appear twice |
+| `app_user` | 6 | `user_id` PK, `username` NOT NULL unique (`^[a-z0-9_.]{3,30}$`, used in URLs), `display_name` NOT NULL, `email` NOT NULL unique (case-insensitive), `auth_subject` (unique id at the auth provider), `avatar_url`, `bio`, `country_code` → `country`, `is_verified`, `follower_count`, `following_count` |
+| `playlist` | 33 | `playlist_id` PK, `name` NOT NULL, `description`, `owner_id` → `app_user` NOT NULL, `visibility` → `playlist_visibility` (`private` on insert, then set by favorites), `share_token` (unique random UUID for share links), `cover_url`, `version`, `follower_count` |
+| `playlist_track` | 2492 | (`playlist_id` → `playlist`, `position`) PK, `track_id` → `track`, `added_by` → `app_user`, `added_at`. Ordered; a track can appear twice |
 | `playlist_collaborator` | 0 | (`playlist_id`, `user_id`) PK, `role` → `playlist_role`, `added_at`. Never the owner |
 | `user_saved_track` | 1561 | (`user_id`, `track_id`) PK, `saved_at`. Liked songs |
 | `user_saved_album` | 34 | (`user_id`, `album_id`) PK, `saved_at` |
-| `playlist_follow` | 0 | (`user_id`, `playlist_id`) PK, `followed_at` |
+| `playlist_follow` | 25 | (`user_id`, `playlist_id`) PK, `followed_at` |
 | `artist_follow` | 4 | (`user_id`, `artist_id`) PK, `followed_at` |
 | `user_follow` | 0 | (`follower_id`, `followed_id`) PK, `followed_at`. Nobody follows themselves |
 
@@ -209,12 +209,12 @@ Each has `code` PK and `description`. Codes cascade on rename (`ON UPDATE CASCAD
 
 ### Authentication (`auth` schema)
 
-Credentials and roles of the accounts that log in through [api-spring-music](https://github.com/oggmont/api-spring-music), which issues the tokens. They live in their own schema, away from the music data. The API's Flyway migration `V1__auth_schema.sql` creates the same tables on databases loaded before this schema existed, so a change here needs a matching migration there.
+Credentials and roles of the accounts that log in through [restapi-spring-runlist](https://github.com/oggmont/restapi-spring-runlist), which issues the tokens. They live in their own schema, away from the music data. The API's Flyway migration `V1__auth_schema.sql` creates the same tables on databases loaded before this schema existed, so a change here needs a matching migration there.
 
 | Table | Rows | Columns |
 |---|---:|---|
 | `auth.role` | 3 | `code` PK, `description`. `listener`, `curator` (can also edit the catalog), `admin` (can also manage accounts) |
-| `auth.user_account` | 1 | `user_id` PK → `app_user` (cascade), `role` → `auth.role` (default `listener`), `password_hash` (NULL: no password login), `password_changed_at`, `created_at`, `updated_at` |
+| `auth.user_account` | 6 | `user_id` PK → `app_user` (cascade), `role` → `auth.role` (default `listener`), `password_hash` (NULL: no password login), `password_changed_at`, `created_at`, `updated_at` |
 | `auth.refresh_token` | 0 | `token_id` PK, `family_id` (every token of one login), `user_id` → `app_user` (cascade), `token_hash` unique (SHA-256; the token itself is never stored), `issued_at`, `expires_at`, `used_at`, `revoked_at` |
 
 A user without a `user_account` row is a listener who can't log in with a password. Passwords are only ever stored hashed (bcrypt), and the seed stores none: the API sets the super user's from its configuration on first start. `refresh_token` holds live sessions, so `make verify` doesn't count it.
@@ -249,11 +249,11 @@ Genres form a tree through `parent_genre_id` (Progressive Rock → Rock), so "Ro
 
 ### Playlists
 
-Every playlist has an **owner** (`owner_id`). In the seed all 20 belong to `oscargm` (user 1), the only user.
+Every playlist has an **owner** (`owner_id`). In the seed, `oscargm` (user 1) owns 20 and the five community listeners own 13.
 
 **Favorites** are `playlist_follow` rows (the web UI's word for following a playlist). A user has **at most 5**, counting their own playlists and other people's.
 
-**Visibility follows favorites** (design: [DB-Design.md](https://github.com/oggmont/design-music-system/blob/main/DB-Design.md) DB-03). Nobody sets it:
+**Visibility follows favorites** (design: [DB-Design.md](https://github.com/oggmont/design-system-runlist/blob/main/DB-Design.md) DB-03). Nobody sets it:
 - `public` while at least one user (the owner or anyone else) has the playlist as a favorite. Public playlists can be opened by anyone and show in `search_catalog`.
 - `private` when nobody does: only the owner and collaborators can open it.
 - New playlists are always `private`, whatever the insert says. After every favorite or unfavorite a trigger sets the visibility again; any other change of `visibility` fails (`playlist_visibility_derived`).
@@ -290,7 +290,7 @@ The owner is never listed as a collaborator. A trigger only lets the owner and e
 - **One search box:** `SELECT * FROM search_catalog('jose')` returns matching artists, albums, songs, tracks, people, public playlists and users (`kind`, `id`, `name`, `slug`, `context`, `score`), best first. An optional second argument sets the limit (default 20).
 - **Substring, accent-insensitive:** `WHERE f_search_key(name) LIKE '%' || f_search_key('jose') || '%'` finds "José José". Trigram indexes on `artist`, `album`, `track`, `song`, `person`, `playlist` and `app_user` are built on `f_search_key(...)`, so use that function in the query or the index is skipped.
 - **Full text:** `artist`, `album`, `track`, `song` and `person` have a `search_vector` column (tracks include the composer). Query with `search_vector @@ plainto_tsquery('simple', f_unaccent('dark side moon'))` and rank with `ts_rank`.
-- **Song search:** `SELECT * FROM search_tracks('daft punk', 20, 0)` returns `track_id`, `score` and `total` (the number of matches, on every row). It matches the track's name, its artists' names and its album's title, so `jose` finds every José José track; matches in the name rank first (1.0 whole name, 0.9 start, 0.8 anywhere; 0.5 to 0.75 for artist or album only). Fewer than 2 characters match nothing. It reads the materialized view `track_search`, which the seed fills at the end; refresh it after catalog changes with `REFRESH MATERIALIZED VIEW CONCURRENTLY track_search` (api-spring-music does after its `/admin` writes). See example 26.
+- **Song search:** `SELECT * FROM search_tracks('daft punk', 20, 0)` returns `track_id`, `score` and `total` (the number of matches, on every row). It matches the track's name, its artists' names and its album's title, so `jose` finds every José José track; matches in the name rank first (1.0 whole name, 0.9 start, 0.8 anywhere; 0.5 to 0.75 for artist or album only). Fewer than 2 characters match nothing. It reads the materialized view `track_search`, which the seed fills at the end; refresh it after catalog changes with `REFRESH MATERIALIZED VIEW CONCURRENTLY track_search` (restapi-spring-runlist does after its `/admin` writes). See example 26.
 - **Random picks:** `random_tracks(limit, exclude)` returns random track IDs through the primary key, without reading the whole catalog (it can come back a little short; ask again). `random_playlists(user_id, limit, exclude)` returns public playlists the user neither owns nor has as a favorite (any public playlist for `NULL`). See examples 27 and 28.
 
 `f_search_key()`, `f_unaccent()` and `slugify()` are functions in the schema you can use in queries.
@@ -335,14 +335,15 @@ The owner is never listed as a collaborator. A trigger only lets the owner and e
 | A user owns at most 20 playlists (`playlist_owner_limit`) | on every insert |
 | `playlist.visibility` is `public` while the playlist has a favorite, else `private`; nobody else changes it (`playlist_visibility_derived`) | on every insert; every favorite and unfavorite |
 
-The limit and visibility triggers raise `check_violation` with the trigger's name as the constraint name, which api-spring-music maps to its error codes. `make verify` also checks these rules on the data.
+The limit and visibility triggers raise `check_violation` with the trigger's name as the constraint name, which restapi-spring-runlist maps to its error codes. `make verify` also checks these rules on the data.
 
 ## About the data
 
 Everything comes from two sources: oscargm's Spotify account data (the "Download your data" export) and the four featured artists written by hand.
 
-- **The account:** `oscargm` (user 1) is the only user: the owner of every playlist and library row, and the platform's administrator, with role `admin` in `auth.user_account` and no password until api-spring-music sets one. From the export it only takes the display name (*Oscar GM*) and country (MX); no email, birth date, address or other personal data is stored.
-- **Playlists:** the 20 Spotify playlists, in export order, with every entry in its original order and `added_at` the date Spotify recorded (2015-11-30 to 2026-08-10). The export doesn't say which are favorites, so none is, and all 20 are **private**; favorite one and it becomes public.
+- **The account:** `oscargm` (user 1) owns the Spotify playlists and every library row, and is the platform's administrator, with role `admin` in `auth.user_account` and no password until restapi-spring-runlist sets one. From the export it only takes the display name (*Oscar GM*) and country (MX); no email, birth date, address or other personal data is stored.
+- **Playlists:** the 20 Spotify playlists, in export order, with every entry in its original order and `added_at` the date Spotify recorded (2015-11-30 to 2026-08-10). The export doesn't say which are favorites, so oscargm has none. Six of them are public because community listeners favorite them (*Beatles*, *Hijo de su pin floi*, *Cerati*, *Disclosure*, *Punchis Punchis*, *Música y comfort para volar*); the other 14 are **private**.
+- **Community** (section 6 of `02_data.sql`, design DB-11): five listeners named after Spider-Man characters (`peter.parker`, `mj.watson`, `miles.morales`, `ned.leeds`, `gwen.stacy`, country US, email `@example.com`), so the app has other people's playlists to discover and profiles to visit. Each owns 2 or 3 playlists of 12 to 16 catalog songs (13 in all, none over the limit) and has 5 favorites: their own, each other's and six of oscargm's (25 in all). Every one of their playlists has a favorite, so all 13 are public. They have role `listener` and no password, so nobody can log in as them. They have no liked songs, saved albums or follows.
 - **Library:** 1561 liked songs (the export lists 1636: some are two Spotify releases of one recording), 34 saved albums with every track, and 4 followed artists (The Beatles, Paul McCartney, Los Niños Del Campo and Polo Polo). The export has no dates for these, so `saved_at` only keeps the export order.
 - **Catalog:** 1255 albums, 1966 tracks and 788 artists from the export: every track in the library, the playlists and a year of listening history. 252 tracks the library uses are the featured artists' own tracks instead (a Spotify "Something - Remastered 2009" on *Abbey Road* is the featured *Abbey Road*'s "Something"); 4 that only appear in the listening history couldn't be found and are left out.
   - The export only has names, so each track was looked up on Deezer's public API: album, disc and track number, duration, ISRC, release date, label, UPC, cover, artist picture and genres.

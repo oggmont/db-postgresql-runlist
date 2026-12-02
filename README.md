@@ -1,13 +1,13 @@
 # music-db
 
-A PostgreSQL database for a music playlist platform (a music catalog plus users, playlists, libraries and follows), ready to run with Docker. Its design, and that of the REST API ([api-spring-music](https://github.com/oggmont/restapi-spring-music)) and web UI built on it, is in [design-music-system](https://github.com/oggmont/design-music-system); the schema changes for the UI follow its [DB-Design.md](https://github.com/oggmont/design-music-system/blob/main/DB-Design.md).
+A PostgreSQL database for a music playlist platform (a music catalog plus users, playlists, libraries and follows), ready to run with Docker. Its design, and that of the REST API ([restapi-spring-runlist](https://github.com/oggmont/restapi-spring-runlist)) and web UI built on it, is in [design-system-runlist](https://github.com/oggmont/design-system-runlist); the schema changes for the UI follow its [DB-Design.md](https://github.com/oggmont/design-system-runlist/blob/main/DB-Design.md).
 
 It includes:
 
 - **A catalog built for an API:** songs linked to all their recordings, songwriter credits, multi-artist albums (collaborations, classical credits) and per-track performers, a genre tree with several genres per album, record labels, release years and album types, ordered playlists, URL slugs, external IDs (MusicBrainz, ISRC, UPC, ISWC), accent-insensitive and full-text search with a one-call `search_catalog()` and song search by name, artist or album (`search_tracks()`), random picks of songs and playlists, `created_at`/`updated_at` timestamps and read views.
 - **A playlist platform:** users, playlists with an owner and a visibility that follows favorites (public while anyone has the playlist as a favorite, private otherwise), limits of 5 favorites, 20 tracks per playlist and 20 owned playlists, collaborators (editors and viewers) with `added_by` on every entry, a version number for safe concurrent edits, liked tracks and saved albums, follows of playlists, artists and users with cached follower counts, and access checks (`playlist_can_view`, `playlist_can_edit`).
 - **Integrity enforced in the database:** lookup tables for every type and role, ISO country codes, composer text generated from credits, one primary genre per album, album artists checked at commit, and only owners and editors adding to a playlist.
-- **Real data from one listener:** the seed is oscargm's Spotify library (20 playlists with 2312 entries, 1561 liked songs, 34 saved albums and 4 followed artists) and the catalog behind it, 2730 tracks on 1301 albums by 792 artists, with track details from Deezer. The Beatles, Pink Floyd, José José and Daft Punk are written by hand, with band members and songwriting credits. See [About the data](docs/data-model.md#about-the-data).
+- **Real data from one listener:** the seed is oscargm's Spotify library (20 playlists with 2312 entries, 1561 liked songs, 34 saved albums and 4 followed artists) and the catalog behind it, 2730 tracks on 1301 albums by 792 artists, with track details from Deezer. The Beatles, Pink Floyd, José José and Daft Punk are written by hand, with band members and songwriting credits. Five more listeners (named after Spider-Man characters, no password) own 13 public playlists of catalog songs and favorite six of oscargm's, so there is something to discover. See [About the data](docs/data-model.md#about-the-data).
 
 ## Requirements
 
@@ -127,7 +127,7 @@ Full-size diagram: [docs/music-db-schema.jpg](docs/music-db-schema.jpg).
 - **People:** `person`, `artist_member` (who played in which band, and when), `credit` (who wrote which song)
 - **Playlists, users and social:** `app_user`, `playlist`, `playlist_track`, `playlist_collaborator`, `user_saved_track`, `user_saved_album`, `playlist_follow`, `artist_follow`, `user_follow`
 - **Reference data:** `country`, `artist_type`, `album_type`, `artist_role`, `credit_role`, `playlist_visibility`, `playlist_role`
-- **Authentication (`auth` schema):** `auth.role`, `auth.user_account` (password hash and role), `auth.refresh_token`, used by [api-spring-music](https://github.com/oggmont/restapi-spring-music)
+- **Authentication (`auth` schema):** `auth.role`, `auth.user_account` (password hash and role), `auth.refresh_token`, used by [restapi-spring-runlist](https://github.com/oggmont/restapi-spring-runlist)
 - **Views:** `track_detail`, `album_summary`, `artist_summary`, `playlist_summary` (joins already resolved, handy for read endpoints)
 - **Search:** `search_catalog('jose')` across artists, albums, songs, tracks, people, public playlists and users; `search_tracks('daft punk')` for songs by name, artist or album
 - **Random picks:** `random_tracks(20)`, `random_playlists(user_id, 12)`
