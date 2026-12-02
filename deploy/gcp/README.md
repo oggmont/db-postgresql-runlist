@@ -1,10 +1,10 @@
 # Runlist on Google Cloud (free tier)
 
-How the three projects run on GCP project `runlist-514701`, region `us-central1`:
+How the three projects run on one GCP project, region `us-central1`:
 [ui-react-runlist](https://github.com/oggmont/ui-react-runlist) (web UI), [restapi-spring-runlist](https://github.com/oggmont/restapi-spring-runlist) (API) and this database. Everything is sized to stay inside the [free tier](https://cloud.google.com/free/docs/free-cloud-features) for light use, such as a few sessions a week.
 
 - **Web UI:** https://runlist-ui-894040023319.us-central1.run.app
-- **API:** reached only through the UI's `/api` proxy. Its own URL (https://runlist-api-894040023319.us-central1.run.app) only accepts traffic from the VPC, so the internet can't reach it, and Swagger UI is off. Use Swagger UI on a local run (`make run` in restapi-spring-runlist).
+- **API:** reached only through the UI's `/api` proxy. Its own Cloud Run URL only accepts traffic from the VPC, so the internet can't reach it, and Swagger UI is off. Use Swagger UI on a local run (`make run` in restapi-spring-runlist).
 
 ## Environments
 
@@ -12,8 +12,8 @@ Runlist has two environments. **Use dev for everything except real use**, so pro
 
 | Environment | Where it runs | What it's for |
 |---|---|---|
-| **dev** | Docker on the owner's Mac (not GCP): the database (db-postgresql-runlist, `make up`), the API (restapi-spring-runlist, `make up`, http://localhost:8081) and the UI (ui-react-runlist, `make up`, http://localhost:5173) | Development, testing, trying changes, demos, end-to-end and load tests. Free; use it as much as you like. |
-| **prod** | GCP project `runlist-514701` (free tier): the UI at https://runlist-ui-894040023319.us-central1.run.app, the API on Cloud Run (internal only), PostgreSQL on the e2-micro VM `runlist-db` | Real use, a few sessions a week. |
+| **dev** | Docker on your own machine (not GCP): the database (db-postgresql-runlist, `make up`), the API (restapi-spring-runlist, `make up`, http://localhost:8081) and the UI (ui-react-runlist, `make up`, http://localhost:5173) | Development, testing, trying changes, demos, end-to-end and load tests. Free; use it as much as you like. |
+| **prod** | a GCP project (free tier): the UI at https://runlist-ui-894040023319.us-central1.run.app, the API on Cloud Run (internal only), PostgreSQL on the e2-micro VM `runlist-db` | Real use, a few sessions a week. |
 
 Rules for prod:
 
@@ -33,7 +33,7 @@ iPhone / browser ──HTTPS──▶ Cloud Run "runlist-ui" (nginx: static bund
                             Cloud Run "runlist-api" (Spring Boot, Java 25), ingress: internal only
                                    │ Direct VPC egress, private IP only
                                    ▼
-                            VM "runlist-db" 10.128.0.10 (e2-micro, Container-Optimized OS)
+                            VM "runlist-db", fixed internal IP (e2-micro, Container-Optimized OS)
                               └─ Docker: postgres:17-alpine, data in /var/lib/runlist/pgdata
 ```
 
@@ -49,7 +49,7 @@ iPhone / browser ──HTTPS──▶ Cloud Run "runlist-ui" (nginx: static bund
 | Cloud Run service | `runlist-ui` | 1 vCPU, 256 MiB, 0–2 instances, Direct VPC egress (all traffic), service account `runlist-ui` (no roles) |
 | Cloud Run service | `runlist-api` | 1 vCPU, 1 GiB, 0–2 instances, startup CPU boost, ingress internal, Direct VPC egress (private ranges), service account `runlist-api` |
 | Compute Engine VM | `runlist-db` (`us-central1-a`) | e2-micro, 30 GB standard disk, Shielded VM, no service account, no external IP |
-| Internal IP | `runlist-db-internal` | `10.128.0.10`, the API's `DB_HOST` |
+| Internal IP | `runlist-db-internal` | a fixed address in the default subnet, the API's `DB_HOST` |
 | Artifact Registry | `runlist` (Docker) | images `ui` and `api`; a cleanup policy keeps the 2 newest of each |
 | Secret Manager | `runlist-db-password`, `runlist-jwt-secret`, `runlist-admin-password` | read by `runlist-api` only |
 | Workload Identity | pool `github`, provider `github-oidc` | only `push` and manual runs on `main` of the three repos; they impersonate `github-deployer` |
@@ -68,7 +68,7 @@ iPhone / browser ──HTTPS──▶ Cloud Run "runlist-ui" (nginx: static bund
   - Artifact Registry writer on `runlist`
   - `compute.viewer`
   - OS Login admin on `runlist-db` only
-  - IAP tunnel to `10.128.0.10:22` only
+  - IAP tunnel to the VM's port 22 only
 - **Supply chain:** workflow actions are pinned to commit SHAs, and Dependabot (`.github/dependabot.yml`) proposes updates weekly. Images are built from pinned base-image tags.
 
 **Known limits, accepted for a hobby deployment:**
@@ -111,9 +111,9 @@ Run `reset` after you change the schema or the seed. For a change that must keep
 ## Operations
 
 ```bash
-gcloud config set project runlist-514701
+gcloud config set project <project-id>
 
-# Super user password (username oscargm)
+# Super user password
 gcloud secrets versions access latest --secret runlist-admin-password
 
 # SQL shell on the database (IAP SSH, no external IP needed)
@@ -137,4 +137,4 @@ gcloud run services logs read runlist-ui --region us-central1 --limit 50
 
 - **Changing a secret:** `printf '%s' 'new value' | gcloud secrets versions add runlist-admin-password --data-file=-`, then destroy the old version so there stay 3 active versions: `gcloud secrets versions destroy 1 --secret runlist-admin-password`. Changing the admin secret only affects an account without a password; change an existing one with `PUT /api/v1/me/password`. Rotating `runlist-jwt-secret` signs everyone out. The database password is set when the container is created; changing it needs `ALTER ROLE music PASSWORD ...` on the VM too.
 - **Pausing:** `gcloud compute instances stop runlist-db --zone us-central1-a` stops the VM. It's free while running, so there's little point. The data stays on the disk, and the API fails until you start it again.
-- **Tearing it all down:** delete the project (`gcloud projects delete runlist-514701`), or delete the Cloud Run services, the VM, the internal address, the Artifact Registry repository and the secrets.
+- **Tearing it all down:** delete the project (`gcloud projects delete <project-id>`), or delete the Cloud Run services, the VM, the internal address, the Artifact Registry repository and the secrets.
